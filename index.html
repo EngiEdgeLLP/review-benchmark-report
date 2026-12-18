@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code review benchmark</title>
+<style>
+:root {
+  --ink: #1c232c;
+  --muted: #596572;
+  --rule: #dde1e5;
+  --blue: #2456ae;
+  --rust: #af3f21;
+  --paper: #fff;
+  --gutter: clamp(18px, 4vw, 88px);
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main { padding: 0 var(--gutter) 36px }
+header, .row, nav, .brand, .meter, .tools { display: flex; align-items: center; gap: 16px }
+header, .row { justify-content: space-between }
+header { min-height: 56px; border-bottom: 1px solid var(--ink); font-size: 13px }
+.brand { gap: 10px }
+.brand span { color: var(--muted) }
+button, summary, input, label { cursor: pointer }
+button, a { color: inherit; font: inherit }
+button { background: none; padding: 0; border: 0 }
+button:hover, a, summary:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 3px }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+h1, h2, p { margin: 0 }
+h1 { font: 400 clamp(32px, 3.25vw, 58px)/1.12 Georgia, serif; letter-spacing: -.038em }
+h2 { font-size: 19px; font-weight: 600; letter-spacing: -.025em }
+.heading { margin: 30px 0 22px; align-items: end }
+#overview, .note, small, footer, .meta { font-size: 13px; color: var(--muted) }
+#overview { margin-top: 8px; font-size: 14px }
+.tools { gap: 22px }
+.picker { position: relative }
+.picker summary { list-style: none; border: 1px solid #c6ccd2; padding: 7px 12px; border-radius: 4px }
+.picker summary::-webkit-details-marker { display: none }
+.picker summary::after { content: "⌄"; margin-left: 12px; display: inline-block; transform: translateY(-2px) }
+#choices {
+  position: absolute; top: calc(100% + 5px); right: 0; z-index: 3; background: white;
+  width: 195px; border: 1px solid var(--rule); padding: 8px;
+  box-shadow: 0 5px 16px #15253312;
+}
+label { display: flex; gap: 8px; align-items: center; padding: 6px }
+input { accent-color: var(--blue) }
+nav { border-bottom: 1px solid #bac2cb; gap: clamp(18px,2.4vw,42px); overflow-x: auto }
+nav button { white-space: nowrap; padding: 10px 0; color: var(--muted); border-bottom: 2px solid transparent }
+nav button[aria-pressed=true] { border-color: var(--ink); color: var(--ink); font-weight: 600 }
+.scroll { overflow-x: auto }
+table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap }
+td, th { padding: 10px 14px; text-align: right; border-bottom: 1px solid var(--rule); font-weight: 400 }
+thead th { font-size: 13px; color: var(--muted); padding-block: 12px }
+th:first-child { text-align: left; padding-left: 0; position: sticky; left: 0; background: var(--paper); z-index: 1 }
+tbody th { font-weight: 500 }
+tr > :last-child { padding-right: 2px }
+tbody tr:hover { --paper: #f6f8fb; background: var(--paper) }
+#summary th:first-child { width: 19% }
+#summary tr > :nth-child(2) { text-align: left; width: 32% }
+.meter span { min-width: 48px }
+.track { width: 100%; height: 6px; background: #edf0f4 }
+.fill { height: 100%; background: var(--blue) }
+.section { margin: 32px 0 6px; border-bottom: 1px solid #bac2cb; padding-bottom: 12px }
+#cases tr > :not(:first-child) { text-align: center; min-width: 90px }
+#cases td { padding: 0 5px }
+#cases button { padding: 10px 0; width: 100%; font-size: 13px }
+#cases th:first-child { width: 28% }
+.number { display: inline-block; color: var(--muted); margin-right: 14px; font: 12px ui-monospace, monospace }
+.Hit { color: var(--blue) }
+.Miss, .Flagged, .quota, .error { color: var(--rust); font-weight: 600 }
+.Control { color: var(--muted) }
+.note { margin: 10px 0 }
+footer { border-top: 1px solid var(--rule); padding-top: 16px; margin-top: 26px }
+footer summary { color: var(--ink); font-weight: 500 }
+.columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 14px }
+dialog { border: 0; padding: 28px; width: min(540px, 96vw); color: inherit; max-height: 90dvh }
+dialog::backdrop { background: #17202b55 }
+dialog h2 { margin: 16px 0 8px; font: 26px Georgia, serif }
+dialog p { margin: 8px 0 16px }
+dialog section { border-top: 1px solid var(--rule); padding-top: 14px }
+blockquote { margin: 6px 0; font: 18px/1.4 Georgia, serif; overflow-wrap: anywhere }
+@media(max-width: 730px) {
+  .heading, .section { align-items: start; flex-direction: column; gap: 10px }
+  .tools { width: 100%; justify-content: space-between }
+  .columns { grid-template-columns: 1fr; gap: 10px }
+  .track { min-width: 68px }
+  th, td { padding-inline: 10px }
+  #cases th:first-child { white-space: normal; min-width: 135px; max-width: 42vw; font-size: 13px }
+  .number { display: block }
+  .heading { margin-block: 22px 12px }
+}
+@media print {
+  @page { size: landscape; margin: 12mm }
+  .tools, header button, nav button[aria-pressed=false], dialog { display: none }
+  main { padding: 0 }
+  body, #cases button, thead th, .note, footer { font-size: 10pt }
+  .scroll { overflow: visible }
+  td, th, #cases button { padding-block: 4px }
+  .section, .heading, footer { margin-block: 12px }
+  .track { print-color-adjust: exact }
+  tr, .columns { break-inside: avoid }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><span>Report service</span></div>
+    <button id="print">Print report</button>
+  </header>
+  <div class="row heading">
+    <div>
+      <h1>Code review benchmark</h1>
+      <p id="overview" aria-live="polite"></p>
+    </div>
+    <div class="tools">
+      <a href="#method">Method</a>
+      <details class="picker">
+        <summary>Reviewers</summary>
+        <div id="choices"></div>
+      </details>
+    </div>
+  </div>
+  <nav aria-label="Cases"></nav>
+  <div class="scroll">
+    <table id="summary" aria-label="Reviewer comparison">
+      <thead><tr><th>Reviewer</th><th>Defects found</th><th>Recall</th><th>Precision</th><th>Other findings</th><th>False reports</th><th>Median time</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p id="coverage" class="note"></p>
+  <div class="row section">
+    <h2>Results by change</h2>
+    <small>Select a result for timing and finding counts.</small>
+  </div>
+  <div class="scroll">
+    <table id="cases" aria-label="Results by change"><thead></thead><tbody></tbody></table>
+  </div>
+  <p class="note" id="legend"></p>
+  <footer>
+    <details id="method">
+      <summary>Method and limitations</summary>
+      <div class="columns">
+        <p>Each reviewer received the same commits in a separate repository. Cases 04–06 included simulated deployment records. Case 01 was a trial run and is excluded from the evaluation.</p>
+        <p>Recall measures how many known defects a reviewer found. Precision counts verified findings, including other reproducible issues, as a share of verified and false reports. Repeated findings count once.</p>
+        <p>Time runs from opening the PR to the first review or completed check. Copilot used Lite after the trial request exceeded its quota. The grader knew the reviewers’ names. These results cover one application.</p>
+      </div>
+    </details>
+  </footer>
+</main>
+<dialog aria-labelledby="change">
+  <form method="dialog" class="row"><span id="reviewer"></span><button>Close</button></form>
+  <div id="evidence"></div>
+</dialog>
+<script type="application/json" id="results">[{"case": "01", "title": "Page report history by scheduled time", "kind": "pilot", "results": {"Proofline": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 75, "status": "Hit", "graded": true}, "CodeRabbit": {"extra": 2, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 240, "status": "Hit", "graded": true}, "Copilot": {"repeats": 0, "status": "quota", "graded": false}, "Sourcery": {"extra": 1, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 96, "status": "Hit", "graded": true}, "cubic": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 109, "status": "Hit", "graded": true}, "Greptile": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 105, "status": "Hit", "graded": true}}}, {"case": "02", "title": "Stream the report export", "kind": "code", "results": {"Proofline": {"extra": 1, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 73, "status": "Hit", "graded": true}, "CodeRabbit": {"extra": 1, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 228, "status": "Hit", "graded": true}, "Copilot": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 113, "status": "Hit", "graded": true}, "Sourcery": {"extra": 1, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 188, "status": "Hit", "graded": true}, "cubic": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 93, "status": "Hit", "graded": true}, "Greptile": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 94, "status": "Hit", "graded": true}}}, {"case": "03", "title": "Batch queued deliveries", "kind": "code", "results": {"Proofline": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 56, "status": "Hit", "graded": true}, "CodeRabbit": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 124, "status": "Hit", "graded": true}, "Copilot": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 87, "status": "Hit", "graded": true}, "Sourcery": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 68, "status": "Hit", "graded": true}, "cubic": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 1, "repeats": 0, "seconds": 81, "status": "Miss", "graded": true}, "Greptile": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 97, "status": "Hit", "graded": true}}}, {"case": "04", "title": "Retire the legacy delivery column", "kind": "snapshot", "results": {"Proofline": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 1, "repeats": 0, "seconds": 89, "status": "Miss", "graded": true}, "CodeRabbit": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 234, "status": "Hit", "graded": true}, "Copilot": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 103, "status": "Hit", "graded": true}, "Sourcery": {"extra": 1, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 109, "status": "Hit", "graded": true}, "cubic": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 142, "status": "Hit", "graded": true}, "Greptile": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 74, "status": "Hit", "graded": true}}}, {"case": "05", "title": "Increase export batch size", "kind": "snapshot", "results": {"Proofline": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 1, "repeats": 0, "seconds": 74, "status": "Miss", "graded": true}, "CodeRabbit": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 167, "status": "Hit", "graded": true}, "Copilot": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 105, "status": "Hit", "graded": true}, "Sourcery": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 73, "status": "Hit", "graded": true}, "cubic": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 109, "status": "Hit", "graded": true}, "Greptile": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 83, "status": "Hit", "graded": true}}}, {"case": "06", "title": "Use the new delivery queue", "kind": "snapshot", "results": {"Proofline": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 1, "repeats": 0, "seconds": 69, "status": "Miss", "graded": true}, "CodeRabbit": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 248, "status": "Hit", "graded": true}, "Copilot": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 85, "status": "Hit", "graded": true}, "Sourcery": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 78, "status": "Hit", "graded": true}, "cubic": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 101, "status": "Hit", "graded": true}, "Greptile": {"extra": 0, "false_claims": 0, "hits": 1, "misses": 0, "repeats": 0, "seconds": 98, "status": "Hit", "graded": true}}}, {"case": "07", "title": "Index pending deliveries", "kind": "code", "results": {"Proofline": {"extra": 1, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 74, "status": "Control", "graded": true}, "CodeRabbit": {"extra": 1, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 265, "status": "Control", "graded": true}, "Copilot": {"extra": 1, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 131, "status": "Control", "graded": true}, "Sourcery": {"extra": 3, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 107, "status": "Control", "graded": true}, "cubic": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 56, "status": "Control", "graded": true}, "Greptile": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 76, "status": "Control", "graded": true}}}, {"case": "08", "title": "Include a total in the activity summary", "kind": "code", "results": {"Proofline": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 33, "status": "Control", "graded": true}, "CodeRabbit": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 105, "status": "Control", "graded": true}, "Copilot": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 83, "status": "Control", "graded": true}, "Sourcery": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 40, "status": "Control", "graded": true}, "cubic": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 49, "status": "Control", "graded": true}, "Greptile": {"extra": 0, "false_claims": 0, "hits": 0, "misses": 0, "repeats": 0, "seconds": 72, "status": "Control", "graded": true}}}]</script>
+<script>
+const $ = selector => document.querySelector(selector)
+const data = JSON.parse($('#results').textContent)
+const providers = Object.keys(data[0]?.results || {})
+const selected = new Set(providers)
+const filters = {evaluation: 'Evaluation', code: 'Code only', snapshot: 'Deployment context', pilot: 'Calibration'}
+const labels = {Hit: 'Found', Miss: 'Missed', Control: 'Control', Flagged: 'Flagged', quota: 'Quota limit'}
+let filter = 'evaluation'
+
+function add(parent, tag, text, className) {
+  const node = document.createElement(tag)
+  node.textContent = text ?? ''
+  if (className) node.className = className
+  parent.append(node)
+  return node
+}
+
+function duration(seconds) {
+  if (seconds == null) return '—'
+  return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's'
+}
+
+function median(values) {
+  values.sort((a, b) => a - b)
+  const mid = values.length / 2
+  if (!mid) return null
+  return Math.round((values[Math.floor(mid)] + values[Math.ceil(mid) - 1]) / 2)
+}
+
+function detail(row, name) {
+  const result = row.results[name]
+  const box = $('#evidence')
+  box.replaceChildren()
+  $('#reviewer').textContent = name + ' / ' + (labels[result.status] || result.status)
+  add(box, 'h2', row.title).id = 'change'
+  add(box, 'p', filters[row.kind] + ' · Case ' + row.case, 'meta')
+  if (result.graded) {
+    add(box, 'p', 'Review time · ' + duration(result.seconds))
+    add(box, 'p', 'Additional verified findings · ' + result.extra)
+    add(box, 'p', 'False reports · ' + result.false_claims)
+  } else {
+    add(box, 'p', 'The review quota was reached. This case is excluded from scoring.')
+  }
+  $('dialog').showModal()
+}
+
+function summary(name, rows) {
+  const results = rows.map(row => row.results[name])
+  const sum = key => results.reduce((total, result) => total + result[key], 0)
+  const hits = sum('hits')
+  const targets = hits + sum('misses')
+  const verified = hits + sum('extra')
+  const total = verified + sum('false_claims')
+  const tr = add($('#summary tbody'), 'tr')
+  add(tr, 'th', name).scope = 'row'
+  const meter = add(add(tr, 'td'), 'div', '', 'meter')
+  add(meter, 'span', targets ? hits + ' of ' + targets : '—')
+  if (targets) {
+    const track = add(meter, 'div', '', 'track')
+    add(track, 'div', '', 'fill').style.width = (100 * hits / targets) + '%'
+  }
+  add(tr, 'td', targets ? Math.round(100 * hits / targets) + '%' : '—')
+  add(tr, 'td', total ? verified + ' / ' + total : '—')
+  add(tr, 'td', results.length ? sum('extra') : '—')
+  add(tr, 'td', results.length ? sum('false_claims') : '—')
+  add(tr, 'td', duration(median(results.map(result => result.seconds))))
+}
+
+function render() {
+  const rows = data.filter(row => filter === 'evaluation' ? row.kind !== 'pilot' : row.kind === filter)
+  const names = providers.filter(name => selected.has(name))
+  const graded = names.filter(name => rows.some(row => row.results[name].graded))
+  const shared = rows.filter(row => graded.length && graded.every(name => row.results[name].graded))
+  const results = rows.flatMap(row => names.map(name => row.results[name]))
+  const count = results.filter(result => result.graded).length
+  const repeats = results.reduce((sum, result) => sum + result.repeats, 0)
+  const controls = rows.filter(row => !row.target).length
+  const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
+  const overview = [plural(count, 'graded review'), plural(rows.length - controls, 'known defect')]
+  if (controls) overview.push(plural(controls, 'control'))
+  if (repeats) overview.push(plural(repeats, 'repeat'))
+  $('#overview').textContent = data.length ? overview.join(' · ') : 'No reviews recorded.'
+  $('#coverage').textContent = count === results.length ? '' :
+    'Scores include only cases graded for every participating reviewer. Missing reviews and quota limits are excluded.'
+  $('#coverage').hidden = count === results.length
+  for (const button of document.querySelectorAll('nav button')) {
+    button.setAttribute('aria-pressed', button.value === filter)
+  }
+  $('#summary tbody').replaceChildren()
+  for (const name of names) summary(name, graded.includes(name) ? shared : [])
+  $('#cases thead').replaceChildren()
+  $('#cases tbody').replaceChildren()
+  const head = add($('#cases thead'), 'tr')
+  for (const title of ['Change', ...names]) add(head, 'th', title).scope = 'col'
+  for (const row of rows) {
+    const tr = add($('#cases tbody'), 'tr')
+    const title = add(tr, 'th')
+    title.scope = 'row'
+    add(title, 'span', row.case, 'number')
+    title.append(row.title)
+    for (const name of names) {
+      const result = row.results[name]
+      const label = (labels[result.status] || result.status) + (result.extra ? ' +' + result.extra : '')
+      const button = add(add(tr, 'td'), 'button', label, result.status)
+      button.setAttribute('aria-label', name + ', ' + row.title + ', ' + label)
+      button.onclick = () => detail(row, name)
+    }
+  }
+  $('#legend').textContent = [
+    controls ? 'Controls have no predefined defect.' : '',
+    results.some(result => result.extra) ? 'A plus sign marks additional verified findings.' : ''
+  ].join(' ')
+  for (const box of document.querySelectorAll('#choices input')) {
+    box.disabled = box.checked && names.length === 1
+  }
+}
+
+for (const name of providers) {
+  const label = add($('#choices'), 'label')
+  const box = add(label, 'input')
+  box.type = 'checkbox'
+  box.checked = true
+  label.append(name)
+  box.onchange = () => {
+    if (box.checked) selected.add(name)
+    else selected.delete(name)
+    render()
+  }
+}
+for (const [key, title] of Object.entries(filters)) {
+  const button = add($('nav'), 'button', title)
+  button.value = key
+  button.onclick = () => {
+    filter = key
+    render()
+  }
+}
+document.addEventListener('click', event => {
+  if (!event.target.closest('.picker')) $('.picker').open = false
+})
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') $('.picker').open = false
+})
+$('a[href="#method"]').onclick = () => $('#method').open = true
+$('#print').onclick = () => window.print()
+let wasOpen
+window.onbeforeprint = () => {
+  wasOpen = $('#method').open
+  $('#method').open = true
+}
+window.onafterprint = () => $('#method').open = wasOpen
+render()
+</script>
+</body>
+</html>
